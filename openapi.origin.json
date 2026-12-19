@@ -1,0 +1,68 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Feedline",
+    "version": "1.0.0",
+    "description": "Batch article extraction + RSS/Atom/JSON-Feed ingestion for newsletter and feed pipelines: title, author, date, image and clean Markdown body in one call."
+  },
+  "servers": [
+    { "url": "https://feedline.inducive.ai" }
+  ],
+  "security": [{ "apiMarketKey": [] }],
+  "paths": {
+    "/extract": {
+      "post": {
+        "operationId": "extract",
+        "summary": "Extract many article URLs as clean Markdown + metadata",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["urls"],
+                "properties": {
+                  "urls": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uri" },
+                    "maxItems": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "articles + errors" } }
+      }
+    },
+    "/feed": {
+      "post": {
+        "operationId": "feed",
+        "summary": "Read an RSS/Atom/JSON feed and fully extract every article",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "feed": { "type": "string", "format": "uri" },
+                  "feeds": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uri" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "feed + articles" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiMarketKey": { "type": "apiKey", "in": "header", "name": "x-api-market-key" }
+    }
+  }
+}
