@@ -1,0 +1,92 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Feedline",
+    "version": "1.0.0",
+    "description": "Batch article extraction + RSS/Atom/JSON-Feed ingestion for newsletter and feed pipelines. Give it a list of article URLs — or a whole feed — and get back each article's title, author, published date, hero image and clean Markdown body in one call. Pure fetch + parse (no LLM), so it's fast and cheap. Sold exclusively through api.market."
+  },
+  "servers": [
+    { "url": "https://prod.api.market/api/v1/inducive/feedline" }
+  ],
+  "security": [
+    { "apiMarketKey": [] }
+  ],
+  "paths": {
+    "/extract": {
+      "post": {
+        "operationId": "extract",
+        "summary": "Extract many article URLs as clean Markdown + metadata in one call",
+        "description": "POST a list of article URLs and get back one normalized article per URL: title, author, published date, hero image, description, and the clean body as Markdown. Up to 50 URLs per call.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["urls"],
+                "properties": {
+                  "urls": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uri" },
+                    "maxItems": 50,
+                    "description": "Article URLs to extract (http or https).",
+                    "example": ["https://github.blog/2023-11-08-the-state-of-open-source-and-ai/"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Extraction result" },
+          "400": { "description": "Missing urls / too many URLs" },
+          "401": { "description": "Missing or invalid api.market key" },
+          "403": { "description": "Refused target (private / internal)" },
+          "502": { "description": "A target could not be fetched" }
+        }
+      }
+    },
+    "/feed": {
+      "post": {
+        "operationId": "feed",
+        "summary": "Read an RSS/Atom/JSON feed and fully extract every article",
+        "description": "POST a feed URL (or several) and get back the feed parsed plus each item fully extracted: title, author, published date, hero image and clean Markdown body. Supports RSS 2.0, Atom and JSON Feed. Up to 10 feeds and 50 items per feed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["feed"],
+                "properties": {
+                  "feed": { "type": "string", "format": "uri", "description": "Feed URL." },
+                  "feeds": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uri" },
+                    "description": "Multiple feed URLs (alternative to feed)."
+                  }
+                },
+                "example": { "feeds": ["https://github.blog/feed/", "https://blog.cloudflare.com/rss/"] }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Feed + extracted articles" },
+          "400": { "description": "Missing feed / too many feeds" },
+          "401": { "description": "Missing or invalid api.market key" },
+          "403": { "description": "Refused target (private / internal)" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiMarketKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-market-key"
+      }
+    }
+  }
+}

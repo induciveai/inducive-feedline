@@ -1,0 +1,5 @@
+name = "feedline"
+main = "dist/worker.js"
+compatibility_date = "2024-09-23"
+account_id = "e99b532075aeb8a68b6a151d3f6389af"
+workers_dev = false
