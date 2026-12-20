@@ -3,34 +3,50 @@
   "info": {
     "title": "Feedline",
     "version": "1.0.0",
-    "description": "Batch article extraction + RSS/Atom/JSON-Feed ingestion for newsletter and feed pipelines. Give it a list of article URLs — or a whole feed — and get back each article's title, author, published date, hero image and clean Markdown body in one call. Pure fetch + parse (no LLM), so it's fast and cheap. Sold exclusively through api.market."
+    "description": "Batch article extraction plus **RSS / Atom / JSON Feed** ingestion for newsletter and feed pipelines.\n\nGive Feedline a list of article URLs \u2014 or a whole feed \u2014 and get back every article's **title**, **author**, **published date**, **hero image** and clean **Markdown** body in one call, ready for a newsletter, a RAG index or a prompt.\n\nFeedline is a deterministic fetch-and-parse service \u2014 **no LLM in the request path** \u2014 so the text is the page's own words and a typical article returns in under a second.\n\n**Authentication** \u2014 send your api.market key in the `x-api-market-key` header on every request.\n\n**Billing** \u2014 plans meter **articles**, not requests. A batch of 20 URLs bills 20 articles; a feed bills the items actually extracted. Failed and summary-only items are free.\n\n**Limits** \u2014 up to 50 URLs per `/extract`; up to 10 feeds and 50 items per feed per `/feed`; public pages only.\n\n**Docs & status** \u2014 https://inducive.ai/feedline/ \u00b7 https://feedline.inducive.ai/health"
   },
   "servers": [
-    { "url": "https://prod.api.market/api/v1/inducive/feedline" }
+    {
+      "url": "https://prod.api.market/api/v1/inducive/feedline"
+    }
   ],
   "security": [
-    { "apiMarketKey": [] }
+    {
+      "apiMarketKey": []
+    }
   ],
   "paths": {
     "/extract": {
       "post": {
         "operationId": "extract",
         "summary": "Extract many article URLs as clean Markdown + metadata in one call",
-        "description": "POST a list of article URLs and get back one normalized article per URL: title, author, published date, hero image, description, and the clean body as Markdown. Up to 50 URLs per call.",
+        "description": "POST a list of article URLs and get back one normalized article per URL: **title**, **author**, **published date**, **hero image**, **description** and the clean **Markdown** body.\n\nUp to 50 URLs per call. Fields a page does not declare come back as `null`. Individual failures are reported in `errors` and are not billed; the rest still return.",
+        "security": [
+          {
+            "apiMarketKey": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["urls"],
+                "required": [
+                  "urls"
+                ],
                 "properties": {
                   "urls": {
                     "type": "array",
-                    "items": { "type": "string", "format": "uri" },
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    },
                     "maxItems": 50,
-                    "description": "Article URLs to extract (http or https).",
-                    "example": ["https://github.blog/2023-11-08-the-state-of-open-source-and-ai/"]
+                    "description": "Article URLs to extract (http or https), up to 50.",
+                    "example": [
+                      "https://github.blog/2023-11-08-the-state-of-open-source-and-ai/"
+                    ]
                   }
                 }
               }
@@ -38,11 +54,324 @@
           }
         },
         "responses": {
-          "200": { "description": "Extraction result" },
-          "400": { "description": "Missing urls / too many URLs" },
-          "401": { "description": "Missing or invalid api.market key" },
-          "403": { "description": "Refused target (private / internal)" },
-          "502": { "description": "A target could not be fetched" }
+          "200": {
+            "description": "Extraction result: one normalized article per URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "urls_requested": {
+                      "type": "integer",
+                      "description": "Number of URLs submitted."
+                    },
+                    "articles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string",
+                            "description": "Final URL of the article after redirects."
+                          },
+                          "title": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Headline / document title."
+                          },
+                          "author": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Byline, when the page declares one."
+                          },
+                          "published_at": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "ISO 8601 timestamp, when the page declares one."
+                          },
+                          "image": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Hero / main image URL, when the page declares one."
+                          },
+                          "description": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Meta description or og:description text."
+                          },
+                          "markdown": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The article body as clean Markdown: headings, lists, code blocks and tables preserved; navigation, ads and boilerplate removed."
+                          },
+                          "word_count": {
+                            "type": "integer",
+                            "description": "Words in the extracted Markdown body."
+                          }
+                        }
+                      }
+                    },
+                    "articles_count": {
+                      "type": "integer",
+                      "description": "Number of articles successfully extracted."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "error": {
+                            "type": "string",
+                            "description": "Human-readable error message."
+                          },
+                          "url": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The URL that failed, when relevant."
+                          },
+                          "status": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "HTTP status of the failed upstream fetch, when relevant."
+                          }
+                        }
+                      },
+                      "description": "Per-URL failures; empty when all succeeded."
+                    }
+                  }
+                },
+                "example": {
+                  "urls_requested": 1,
+                  "articles": [
+                    {
+                      "url": "https://blog.github.com/news-insights/research/the-state-of-open-source-and-ai/",
+                      "title": "Octoverse: The state of open source and rise of AI in 2023",
+                      "author": "Kyle Daigle",
+                      "published_at": "2023-11-08T17:10:15.000Z",
+                      "image": "https://blog.github.com/wp-content/uploads/2023/11/github-octoverse-hero-image-2023.png",
+                      "description": "In this year\u2019s Octoverse report, we study how open source activity around AI, the cloud, and Git are changing the developer experience.",
+                      "markdown": "# Octoverse: The state of open source and rise of AI in 2023\n\nWhat does it mean for a new technology to go mainstream?\n\nFirst released in 2005, Git was still a new open source version control system when we founded GitHub. Today, Git is a foundational element of the modern developer experience\u201493% of developers use it to build and deploy software everywhere.\n\n\u2026",
+                      "word_count": 5552
+                    }
+                  ],
+                  "articles_count": 1,
+                  "errors": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid `urls`, or too many URLs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "examples": {
+                  "missing": {
+                    "value": {
+                      "error": "Missing \"urls\" (array) or \"url\"."
+                    }
+                  },
+                  "too_many": {
+                    "value": {
+                      "error": "At most 50 URLs per call."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid api.market key (returned by the gateway).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "No x-api-market-key or x-magicapi-key defined in headers"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused target: private, link-local or internal network address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Refusing to fetch this address (private, link-local or internal network)."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A target page was too large (over 5 MB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Response too large (> 5 MB)."
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A target returned an unexpected content type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Unexpected content-type: application/octet-stream"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded for your plan (returned by the gateway).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Rate limit exceeded. Upgrade your plan or retry later."
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A target could not be fetched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Upstream returned HTTP 503"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -50,32 +379,402 @@
       "post": {
         "operationId": "feed",
         "summary": "Read an RSS/Atom/JSON feed and fully extract every article",
-        "description": "POST a feed URL (or several) and get back the feed parsed plus each item fully extracted: title, author, published date, hero image and clean Markdown body. Supports RSS 2.0, Atom and JSON Feed. Up to 10 feeds and 50 items per feed.",
+        "description": "POST one or more feed URLs and get the feed parsed **plus every item fully extracted**: title, author, published date, hero image and clean Markdown body.\n\nSupports RSS 2.0, Atom and JSON Feed. Up to 10 feeds and 50 items per feed. Articles extracted in full carry `full_text: true`; when only the feed's own summary was available they carry `full_text: false`.",
+        "security": [
+          {
+            "apiMarketKey": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["feed"],
                 "properties": {
-                  "feed": { "type": "string", "format": "uri", "description": "Feed URL." },
+                  "feed": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "A single feed URL (RSS 2.0 / Atom / JSON Feed).",
+                    "example": "https://github.blog/feed/"
+                  },
                   "feeds": {
                     "type": "array",
-                    "items": { "type": "string", "format": "uri" },
-                    "description": "Multiple feed URLs (alternative to feed)."
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "maxItems": 10,
+                    "description": "Multiple feed URLs (alternative to `feed`), up to 10."
                   }
-                },
-                "example": { "feeds": ["https://github.blog/feed/", "https://blog.cloudflare.com/rss/"] }
+                }
+              },
+              "example": {
+                "feeds": [
+                  "https://github.blog/feed/"
+                ]
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Feed + extracted articles" },
-          "400": { "description": "Missing feed / too many feeds" },
-          "401": { "description": "Missing or invalid api.market key" },
-          "403": { "description": "Refused target (private / internal)" }
+          "200": {
+            "description": "Feeds plus fully-extracted articles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "feeds_requested": {
+                      "type": "integer",
+                      "description": "Number of feeds submitted."
+                    },
+                    "feeds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "feed": {
+                            "type": "string",
+                            "description": "The feed URL."
+                          },
+                          "title": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Feed title."
+                          },
+                          "item_count": {
+                            "type": "integer",
+                            "description": "Items parsed from this feed."
+                          }
+                        }
+                      }
+                    },
+                    "articles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string",
+                            "description": "Final URL of the article after redirects."
+                          },
+                          "title": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Headline / document title."
+                          },
+                          "author": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Byline, when the page declares one."
+                          },
+                          "published_at": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "ISO 8601 timestamp, when the page declares one."
+                          },
+                          "image": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Hero / main image URL, when the page declares one."
+                          },
+                          "description": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Meta description or og:description text."
+                          },
+                          "markdown": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The article body as clean Markdown: headings, lists, code blocks and tables preserved; navigation, ads and boilerplate removed."
+                          },
+                          "word_count": {
+                            "type": "integer",
+                            "description": "Words in the extracted Markdown body."
+                          },
+                          "feed": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The feed URL this article came from (only in /feed)."
+                          },
+                          "full_text": {
+                            "type": "boolean",
+                            "description": "true when the full body (not just the feed teaser) was extracted (only in /feed)."
+                          }
+                        }
+                      }
+                    },
+                    "articles_count": {
+                      "type": "integer",
+                      "description": "Number of articles returned."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "error": {
+                            "type": "string",
+                            "description": "Human-readable error message."
+                          },
+                          "url": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The URL that failed, when relevant."
+                          },
+                          "status": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "HTTP status of the failed upstream fetch, when relevant."
+                          }
+                        }
+                      },
+                      "description": "Per-item failures; empty when all succeeded."
+                    }
+                  }
+                },
+                "example": {
+                  "feeds_requested": 1,
+                  "feeds": [
+                    {
+                      "feed": "https://github.blog/feed/",
+                      "title": "The GitHub Blog",
+                      "item_count": 10
+                    }
+                  ],
+                  "articles": [
+                    {
+                      "feed": "https://github.blog/feed/",
+                      "url": "https://blog.github.com/news-insights/research/the-state-of-open-source-and-ai/",
+                      "title": "Octoverse: The state of open source and rise of AI in 2023",
+                      "author": "Kyle Daigle",
+                      "published_at": "2023-11-08T17:10:15.000Z",
+                      "image": "https://blog.github.com/wp-content/uploads/2023/11/github-octoverse-hero-image-2023.png",
+                      "description": "In this year\u2019s Octoverse report, we study how open source activity around AI, the cloud, and Git are changing the developer experience.",
+                      "markdown": "# Octoverse: The state of open source and rise of AI in 2023\n\nWhat does it mean for a new technology to go mainstream?\n\nFirst released in 2005, Git was still a new open source version control system when we founded GitHub. Today, Git is a foundational element of the modern developer experience\u201493% of developers use it to build and deploy software everywhere.\n\n\u2026",
+                      "word_count": 5552,
+                      "full_text": true
+                    }
+                  ],
+                  "articles_count": 10,
+                  "errors": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing `feed` / `feeds`, or too many feeds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "examples": {
+                  "missing": {
+                    "value": {
+                      "error": "Missing \"feed\" or \"feeds\"."
+                    }
+                  },
+                  "too_many": {
+                    "value": {
+                      "error": "At most 10 feeds per call."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid api.market key (returned by the gateway).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "No x-api-market-key or x-magicapi-key defined in headers"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused target: private, link-local or internal network address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Refusing to fetch this address (private, link-local or internal network)."
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A feed or article was too large (over 5 MB).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Response too large (> 5 MB)."
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "A feed returned an unexpected content type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Unexpected content-type: application/octet-stream"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded for your plan (returned by the gateway).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Rate limit exceeded. Upgrade your plan or retry later."
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A feed could not be fetched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Human-readable error message."
+                    },
+                    "url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The URL that failed, when relevant."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "HTTP status of the failed upstream fetch, when relevant."
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Upstream returned HTTP 503"
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -85,7 +784,8 @@
       "apiMarketKey": {
         "type": "apiKey",
         "in": "header",
-        "name": "x-api-market-key"
+        "name": "x-api-market-key",
+        "description": "Your api.market API key. Get one from the api.market dashboard under the product's plans."
       }
     }
   }
