@@ -41,3 +41,8 @@ export function decodeHTML(value) {
 export function decodeXML(value) {
   return String(value);
 }
+
+// htmlparser2 12 / dom-serializer 3 also import this (serializer only, never invoked here).
+export function decodeHTMLAttribute(value) {
+  return String(value);
+}
