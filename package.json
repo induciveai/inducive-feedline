@@ -5,13 +5,13 @@
   "type": "module",
   "description": "Feedline API: batch article extraction + RSS/Atom/JSON-Feed ingestion for newsletter and feed pipelines. Cloudflare Worker.",
   "scripts": {
-    "build": "esbuild src/index.js --bundle --format=esm --outfile=dist/worker.js --target=es2022 --minify --alias:entities/lib/decode.js=./src/entity-stub.js --alias:entities=./src/entity-stub.js",
+    "build": "esbuild src/index.js --bundle --format=esm --outfile=dist/worker.js --target=es2022 --minify --alias:entities/decode=./src/entity-stub.js --alias:entities=./src/entity-stub.js",
     "test": "node test/feedline.test.js"
   },
   "dependencies": {
-    "htmlparser2": "^9.1.0"
+    "htmlparser2": "^12.0.0"
   },
   "devDependencies": {
-    "esbuild": "^0.24.0"
+    "esbuild": "^0.28.2"
   }
 }
